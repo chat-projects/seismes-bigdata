@@ -17,6 +17,7 @@ x-python: &python
   build: ./docker
   pull_policy: build
   user: root                                   # écriture dans les volumes montés
+  healthcheck: {disable: true}                 # le test Jupyter de l'image de base ne s'applique pas ici
   environment:
     DATALAKE: hdfs://namenode:9000/datalake
     KAFKA_BOOTSTRAP: kafka:9092
@@ -94,7 +95,7 @@ services:
     image: alpine:3.20
     container_name: init
     environment:
-      START_YEAR: ${START_YEAR:-2000}
+      START_YEAR: ${START_YEAR:-1985}
     volumes:
       - raw_data:/data
       - ./init/init.sh:/init.sh:ro

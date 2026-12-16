@@ -1,14 +1,15 @@
 # Séismes dans le monde : architecture Big Data distribuée
 
 Ingestion, persistance, traitement et visualisation du catalogue mondial des séismes de l'USGS
-(United States Geological Survey) : **historique depuis 2000** (plusieurs Go de GeoJSON brut)
+(United States Geological Survey) : **historique depuis 1985** (3,2 Go de GeoJSON brut)
 et **flux temps réel** (mis à jour chaque minute).
 
 Membres : voir [members.md](members.md).
 
 ## Lancer le projet
 
-Prérequis : Docker Desktop (8 Go de mémoire conseillés), connexion Internet.
+Prérequis : Docker Desktop (8 Go de mémoire conseillés), connexion Internet,
+**au moins 15 Go libres sur le disque** (images Docker + données HDFS + Parquet).
 
 ```bash
 docker compose up -d --build
@@ -18,7 +19,7 @@ Tout s'enchaîne automatiquement :
 
 | Étape | Service | Durée indicative |
 |---|---|---|
-| Téléchargement des données brutes | `init` (exécute `init/init.sh`) | 30 à 90 min selon la connexion |
+| Téléchargement des données brutes (1985 → mois en cours) | `init` (exécute `init/init.sh`) | 30 à 60 min selon la connexion |
 | Copie des fichiers bruts dans HDFS | `hdfs-loader` | quelques minutes |
 | Normalisation puis agrégats Spark | `spark-batch` | 10 à 20 min |
 | Temps réel : USGS → Kafka → Spark → HDFS | `producer`, `spark-stream` | dès le démarrage |
@@ -34,7 +35,7 @@ docker compose logs -f spark-batch   # jobs Spark batch
 docker compose logs -f spark-stream  # micro-lots temps réel
 ```
 
-Réduire la période (démonstration rapide, mais moins de 2 Go) :
+Période : par défaut depuis 1985 (variable `START_YEAR`). Réduire la période (démonstration rapide, mais moins de 2 Go) :
 `START_YEAR=2023 docker compose up -d --build` (PowerShell : `$env:START_YEAR=2023; docker compose up -d --build`).
 
 Recalculer les agrégats pour y inclure les séismes reçus en temps réel :
@@ -49,6 +50,27 @@ docker compose run --rm --no-deps spark-batch /usr/local/spark/bin/spark-submit 
 | HDFS (explorer : *Utilities → Browse the file system*) | http://localhost:9870 |
 | Master Spark | http://localhost:8080 |
 | Application Spark streaming / batch | http://localhost:4040 / http://localhost:4041 |
+
+## Résultats obtenus (exécution complète du 16/12/2026)
+
+| Indicateur | Valeur |
+|---|---|
+| Données brutes dans HDFS | 3,22 Go (GeoJSON USGS + plaques PB2002) |
+| Période | janvier 1985 → décembre 2026 |
+| Événements (après dédoublonnage) | 4 493 880 |
+| Séismes de magnitude ≥ 4,5 | 253 325 |
+| Magnitude maximale | 9,1 (Tōhoku 2011, Sumatra 2004) |
+| Pente b de Gutenberg-Richter (M 4,5 à 7,5) | 1,04 |
+
+## En cas de problème
+
+| Symptôme | Solution |
+|---|---|
+| Docker s'arrête pendant le téléchargement | disque plein : libérer de la place, puis `docker compose up -d` (les mois terminés ne sont pas retéléchargés) |
+| `hdfs-loader` affiche « Name node is in safe mode » longtemps | `docker exec namenode hdfs dfs -safemode leave` |
+| Années presque vides dans l'onglet Historique | fichiers vides après un arrêt brutal : `docker compose run --rm --no-deps hdfs-loader python /app/ingestion/reparer.py` puis `docker compose up -d` |
+| `spark-stream` échoue sur un bloc manquant | `docker compose stop spark-stream`, supprimer `/datalake/_checkpoints/stream_realtime`, `/datalake/silver/realtime` et `/datalake/raw/realtime` avec `hdfs dfs -rm -r`, puis `docker compose up -d spark-stream` (Kafka rejoue les messages) |
+| Chrome traduit la page du tableau de bord | désactiver la traduction pour `localhost` |
 
 ## Architecture
 
@@ -119,6 +141,7 @@ docker/Dockerfile           image Python/Spark commune (connecteur Kafka inclus)
 init/init.sh                téléchargement des données brutes dans un volume
 ingestion/load_hdfs.py      volume -> HDFS (raw)
 ingestion/realtime_producer.py   flux USGS -> Kafka
+ingestion/reparer.py        retélécharge les mois vides après un arrêt brutal
 spark/common.py             session, schéma USGS, normalisation (partagé batch / streaming)
 spark/batch_silver.py       raw -> silver
 spark/batch_gold.py         silver -> gold

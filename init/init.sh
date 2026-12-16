@@ -7,11 +7,11 @@
 #   2. Limites et contours des plaques tectoniques (modèle PB2002, Bird 2003) : /data/raw/plates/
 #
 # Reprise automatique : un mois déjà terminé (fichier .done) n'est pas retéléchargé.
-# Variables : START_YEAR (défaut 2000), END_DATE (défaut : 1er jour du mois en cours, exclu).
+# Variables : START_YEAR (défaut 1985), END_DATE (défaut : 1er jour du mois en cours, exclu).
 set -euo pipefail
 
 DATA_DIR="${DATA_DIR:-/data/raw}"
-START_YEAR="${START_YEAR:-2000}"
+START_YEAR="${START_YEAR:-1985}"
 END_DATE="${END_DATE:-$(date -u +%Y-%m-01)}"
 USGS_URL="${USGS_URL:-https://earthquake.usgs.gov/fdsnws/event/1/query}"
 PLATES_URL="${PLATES_URL:-https://raw.githubusercontent.com/fraxen/tectonicplates/master/GeoJSON}"
